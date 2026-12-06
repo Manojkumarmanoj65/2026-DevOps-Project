@@ -1,0 +1,80 @@
+
+#!/bin/bash
+set -Eeuo pipefail
+
+IMAGE="$DOCKER_USER/projectdeployment"
+CONTAINER="projectdeployment"
+
+echo "===== CHECK ENVIRONMENT ====="
+
+if [ -z "${DOCKER_USER:-}" ] || [ -z "${DOCKER_PASS:-}" ]; then
+    echo "ERROR: Docker credentials are missing"
+    exit 1
+fi
+
+echo "===== CHECK WAR FILE ====="
+
+WAR_FILE="webapp/target/webapp.war"
+
+if [ ! -f "$WAR_FILE" ]; then
+    echo "ERROR: WAR file not found: $WAR_FILE"
+    exit 1
+fi
+
+ls -lh "$WAR_FILE"
+
+echo "===== DOCKER LOGIN ====="
+
+echo "$DOCKER_PASS" | docker login \
+    -u "$DOCKER_USER" --password-stdin
+
+# Always log out, including when a later command fails.
+trap 'docker logout >/dev/null 2>&1 || true' EXIT
+
+echo "===== BUILD DOCKER IMAGE ====="
+
+# IMPORTANT: Run from repository root.
+docker build \
+    -f Dockerfile \
+    -t "$IMAGE:${BUILD_NUMBER}" \
+    -t "$IMAGE:latest" .
+
+echo "===== PUSH IMAGE TO DOCKER HUB ====="
+
+docker push "$IMAGE:${BUILD_NUMBER}"
+docker push "$IMAGE:latest"
+
+echo "===== REMOVE OLD CONTAINER ====="
+
+docker rm -f "$CONTAINER" || true
+
+echo "===== DEPLOY NEW CONTAINER ====="
+
+docker run -d \
+    --name "$CONTAINER" \
+    --restart unless-stopped \
+    -p 8090:8080 \
+    "$IMAGE:${BUILD_NUMBER}"
+
+echo "===== VERIFY DEPLOYMENT ====="
+
+sleep 10
+
+if ! docker ps --filter "name=^/${CONTAINER}$" \
+    --filter "status=running" --format '{{.Names}}' |
+    grep -qx "$CONTAINER"; then
+
+    echo "ERROR: Container failed to start"
+    docker logs "$CONTAINER" || true
+    exit 1
+fi
+
+echo "===== CONTAINER STATUS ====="
+docker ps
+
+echo "===== CONTAINER LOGS ====="
+docker logs --tail 50 "$CONTAINER"
+
+echo "===== DEPLOYMENT COMPLETED ====="
+echo "Docker Image: $IMAGE:${BUILD_NUMBER}"
+echo "Application Port: 8090"
