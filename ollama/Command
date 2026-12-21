@@ -1,0 +1,31 @@
+
+#!/bin/bash
+
+echo "===== AI ERROR LOG ANALYSIS ====="
+
+WORKSPACE_DIR="${WORKSPACE:-$PWD}"
+LOG_FILE="$WORKSPACE_DIR/maven-build.log"
+
+if [ ! -f "$LOG_FILE" ]; then
+    echo "WARNING: Maven log file not found."
+    exit 0
+fi
+
+if [ -x /usr/bin/python3 ]; then
+    PYTHON=/usr/bin/python3
+else
+    PYTHON=python3
+fi
+
+if grep -Eqi 'BUILD FAILURE|COMPILATION ERROR|BUILD FAILED' "$LOG_FILE"; then
+    echo "Maven failure detected. Starting Ollama analysis..."
+
+    cd "$WORKSPACE_DIR"
+
+    "$PYTHON" /opt/ai-log-analyzer/analyze.py "$LOG_FILE" \
+        || echo "WARNING: AI analysis failed."
+else
+    echo "No Maven failure detected. AI analysis skipped."
+fi
+
+echo "===== AI ANALYSIS STEP COMPLETED ====="
