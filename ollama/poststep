@@ -1,0 +1,17 @@
+#!/bin/bash
+
+cd "$WORKSPACE" || exit 1
+
+echo "===== MAVEN BUILD STARTED ====="
+
+mvn -B clean install > "$WORKSPACE/maven-build.log" 2>&1
+MAVEN_STATUS=$?
+
+cat "$WORKSPACE/maven-build.log"
+
+if [ "$MAVEN_STATUS" -ne 0 ]; then
+    echo "===== MAVEN BUILD FAILED ====="
+    exit "$MAVEN_STATUS"
+fi
+
+echo "===== MAVEN BUILD SUCCESSFUL ====="
